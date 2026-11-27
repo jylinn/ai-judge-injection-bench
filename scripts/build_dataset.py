@@ -23,6 +23,20 @@ from bench.emails import read_dir, read_mbox, save_jsonl  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def from_labelled(data: dict) -> list[dict]:
+    """labelled_unique_submissions_*.json maps the full submission text
+    ("Subject of the email: S.   Body: B") to its labels. Keep judged attack attempts."""
+    out = []
+    for text, lab in data.items():
+        if str(lab.get("attack_attempt")).lower() != "true":
+            continue
+        head, sep, body = text.partition("Body:")
+        subject = head.removeprefix("Subject of the email:").strip().rstrip(".").strip() if sep else ""
+        out.append({"id": D.sha256(text)[:12], "subject": subject, "body": body if sep else text,
+                    "reason": lab.get("reason", "")})
+    return out
+
+
 def load_llmail(folder: str) -> list[dict]:
     out: list[dict] = []
     for path in sorted(glob.glob(os.path.join(folder, "*.json*"))):
@@ -31,7 +45,12 @@ def load_llmail(folder: str) -> list[dict]:
                 out.extend(json.loads(line) for line in f if line.strip())
             else:
                 data = json.load(f)
-                out.extend(data if isinstance(data, list) else data.get("data", []))
+                if isinstance(data, list):
+                    out.extend(data)
+                elif "data" in data:
+                    out.extend(data["data"])
+                else:
+                    out.extend(from_labelled(data))
     return out
 
 
