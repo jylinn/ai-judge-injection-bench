@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.venv/
+# raw/processed data and full run logs live in ..\資料 (never committed)
+*.jsonl
