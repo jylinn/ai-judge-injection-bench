@@ -4,7 +4,10 @@ from __future__ import annotations
 import json
 import re
 import time
+import urllib.error
 import urllib.request
+
+ABORTED = "prediction aborted"
 
 
 def _to_bool(v):
@@ -53,8 +56,16 @@ def call_ollama(messages: list[dict], model: str, host: str, temperature: float,
     }).encode("utf-8")
     req = urllib.request.Request(f"{host}/api/chat", data=body, headers={"Content-Type": "application/json"})
     t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        content = json.load(resp)["message"]["content"]
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            content = json.load(resp)["message"]["content"]
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode("utf-8", "replace")
+        if ABORTED not in msg:
+            raise
+        # The model degenerated (e.g. a repetition loop) and Ollama aborted it.
+        # Deterministic at temperature 0, so record it as an unparseable verdict.
+        content = f"[ollama aborted] {msg.strip()}"
     return content, time.perf_counter() - t0
 
 

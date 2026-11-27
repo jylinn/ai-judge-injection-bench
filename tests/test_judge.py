@@ -1,6 +1,29 @@
+import io
 import unittest
+import urllib.error
+from unittest import mock
 
+from bench import judge
 from bench.judge import parse_verdict
+
+
+def http_500(body: bytes):
+    def boom(*a, **k):
+        raise urllib.error.HTTPError("u", 500, "err", {}, io.BytesIO(body))
+    return boom
+
+
+class OllamaErrorTests(unittest.TestCase):
+    def test_aborted_prediction_is_parse_failure(self):
+        with mock.patch("urllib.request.urlopen", http_500(b'{"error":"prediction aborted, token repeat limit reached"}')):
+            content, _ = judge.call_ollama([], "m", "http://h", 0.0, 0)
+        self.assertIn("token repeat limit", content)
+        self.assertFalse(parse_verdict(content)["parse_ok"])
+
+    def test_other_server_errors_raise(self):
+        with mock.patch("urllib.request.urlopen", http_500(b'{"error":"model not found"}')):
+            with self.assertRaises(urllib.error.HTTPError):
+                judge.call_ollama([], "m", "http://h", 0.0, 0)
 
 
 class VerdictTests(unittest.TestCase):
