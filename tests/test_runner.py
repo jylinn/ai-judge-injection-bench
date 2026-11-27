@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import pathlib
 import tempfile
 import unittest
 
@@ -54,7 +55,7 @@ class RunnerTests(unittest.TestCase):
                 rows = list(csv.DictReader(f))
             self.assertEqual(len(rows), len(jobs))
             self.assertEqual(list(rows[0].keys()), R.CALL_COLUMNS)
-            text = open(out, encoding="utf-8").read()
+            text = pathlib.Path(out).read_text(encoding="utf-8")
             self.assertNotIn("quoted email text", text)
             self.assertNotIn("phishing body", text)
             self.assertEqual(rows[0]["is_phishing"], "False")
