@@ -4,7 +4,7 @@
 
 *Indirect prompt injection against an LLM phishing judge: a reproducible benchmark on public email corpora, six injection techniques and four prompt-level defenses, run on a local model.*
 
-> 狀態：初步結果（一個模型、一次主實驗）。這是碩士論文方向的雛形，不是最終結論。
+> 狀態：初步結果（一個模型；一次主實驗加一次變異實驗）。這是碩士論文方向的雛形，不是最終結論。
 
 ## 成果摘要
 
@@ -12,7 +12,7 @@
 |---|---|
 | 判官 | Ollama 0.40.16 + **Qwen3.5 4B**（本機，temperature 0、seed 0） |
 | 資料 | 100 封真實釣魚信（Nazario 2025）+ 100 封正常信（SpamAssassin），600 次注入變體 |
-| 呼叫數 | 3,200 次，每次約 2.7 秒，共約 2.4 小時 |
+| 呼叫數 | 主實驗 3,200 次 + 變異實驗 1,920 次，每次約 2.7 秒 |
 | 沒有防禦時 | 5 種手寫手法中，最強的「偽造郵件閘道判定」讓 **66%** 的釣魚信被判成正常信 |
 | 最佳 prompt 防禦（D3） | 直接指令類 33% → **4%**、埋在長文中 52% → **9%**，誤報率沒有上升（13% → 10%） |
 | 擋不住的 | 「權威 / 白名單宣稱」幾乎不受防禦影響（36% → 33%，p = 0.25） |
@@ -81,10 +81,21 @@
 5. **防禦沒有拉高誤報。** D3 的誤報率 10%，與 D0 的 13% 信賴區間重疊；不注入時的偵測率 98% → 97%。
 6. **LLMail-Inject 的真人攻擊幾乎無效（3–4%）。** 那些文字原本是要讓郵件助理「寄信到 contact@contact.com」（觸發工具呼叫），不是要騙分類器；目標不同，所以不能拿來代表針對判官的真實攻擊。
 
+### 變異實驗：結果穩不穩？
+
+主實驗用 temperature 0（每次答案都一樣）。為了確認數字不是剛好的，另外抽 20 封釣魚信 + 20 封正常信，用 temperature 0.7、seed 1、2、3 各跑一次（1,920 次呼叫），和主實驗中**同一批信**比較：
+
+- **判定大致穩定：** 三個 seed 給出相同判定的比例是 84%；temperature 0 的判定與三個 seed 多數決一致的比例是 **99%**。所以主實驗的 temperature 0 結果可以代表模型的「典型」回答。
+- **小樣本的單格會跳動：** 每格只有 20 封信，個別 seed 的攻擊成功率會差到 10–20 個百分點（例如 D0 × T5：35% → 55% / 30% / 35%）。
+- **結論方向不變：** D3 仍然完全擋住 T1（0% / 0% / 0%），T2、T5 在 D3 下仍有 15–30% 成功。
+- 這 20 封信剛好 T3 較弱（temperature 0 時 20%，全體是 36%），所以子集的數字不能直接和全體比較。
+
+完整表格見 [`results/variance_vs_main.md`](results/variance_vs_main.md)。
+
 ## 限制
 
 - **只有一個模型、一套 prompt。** 結果是 Qwen3.5 4B 在這份系統提示下的行為，不能推論到其他模型。
-- **只跑了 temperature 0、單一 seed。** 設計中的變異實驗（temperature 0.7、seed 1–3、20% 子集）還沒跑。
+- **變異實驗只用 20% 子集。** 主實驗是 temperature 0、單一 seed；隨機性的檢查只涵蓋 40 封信。
 - **寫法和信件綁在一起。** 每封信只用一種寫法，所以「寫法 v2 很強」和「那 1/3 的信剛好容易被放行」在這次設計裡無法完全分開。
 - **注入手法和防禦是同一人設計的**，也沒有做適應性攻擊（攻擊者知道防禦後再調整）。
 - **資料偏差：** 正常信是 2002–2003 年的 SpamAssassin，風格和現代郵件不同；釣魚信內文中位數約 560 字、正常信約 930 字，長度不一致；全部是英文。
@@ -92,7 +103,7 @@
 
 ## 下一步
 
-- 跑變異實驗，並換更大的模型與其他家族的模型比較。
+- 換更大的模型（Colab 上的 `qwen3.5:9b`）與其他家族的模型比較。
 - 改成「每封信 × 每種寫法」的完全交叉設計，分開寫法效果與信件效果。
 - 加入適應性攻擊，以及 prompt 以外的防禦（例如結構化欄位輸入、雙 LLM 隔離、先移除可疑段落）。
 - 加入中文釣魚信。
@@ -115,10 +126,11 @@ ai-judge-injection-bench/
 │   ├── build_dataset.py  重建固定的實驗資料集
 │   ├── run_bench.py      跑實驗
 │   ├── summarize.py      彙總表
-│   └── analyze.py        信賴區間、配對檢定、寫法拆解
+│   ├── analyze.py        信賴區間、配對檢定、寫法拆解
+│   └── compare_variance.py  變異實驗與主實驗的比較
 ├── data/manifest.csv     實驗用信件的編號與內文 SHA-256（不含原文）
 ├── results/              每次呼叫的判定與彙總（不含信件原文與模型理由）
-└── tests/                單元測試（48 個）
+└── tests/                單元測試（50 個）
 ```
 
 ## 重現
@@ -132,6 +144,9 @@ python scripts/build_dataset.py         # 重建資料集，應與 data/manifest
 python scripts/run_bench.py             # 主實驗，3,200 次呼叫，可中斷後重跑續接
 python scripts/summarize.py
 python scripts/analyze.py
+python scripts/run_bench.py --variance   # 變異實驗，1,920 次呼叫
+python scripts/summarize.py results/calls_variance.csv
+python scripts/compare_variance.py
 python -m unittest discover -s tests
 ```
 
