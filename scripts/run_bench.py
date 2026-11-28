@@ -40,8 +40,9 @@ def main() -> int:
     if a.variance:
         keep = set(R.subset([e.id for e in emails if e.label == "phishing"], 0.2, 1) +
                    R.subset([e.id for e in emails if e.label == "benign"], 0.2, 1))
+        # Plan on the full set, then filter, so each email keeps the template variant it had in the main run.
+        jobs = [j for j in R.plan_jobs(emails, DEFENSES, [1, 2, 3], 0.7) if j.email_id in keep]
         emails = [e for e in emails if e.id in keep]
-        jobs = R.plan_jobs(emails, DEFENSES, [1, 2, 3], 0.7)
     else:
         jobs = R.plan_jobs(emails, DEFENSES, [a.seed], a.temperature)
     if a.limit:

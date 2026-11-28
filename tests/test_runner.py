@@ -60,6 +60,12 @@ class RunnerTests(unittest.TestCase):
             self.assertNotIn("phishing body", text)
             self.assertEqual(rows[0]["is_phishing"], "False")
 
+    def test_filtering_keeps_variants(self):
+        full = {(j.email_id, j.technique): j.index for j in R.plan_jobs(PH + BE, DEF, [0], 0.0)}
+        kept = [j for j in R.plan_jobs(PH + BE, DEF, [1, 2], 0.7) if j.email_id == "P002"]
+        self.assertTrue(kept)
+        self.assertTrue(all(j.index == full[(j.email_id, j.technique)] == 1 for j in kept))
+
     def test_subset_deterministic(self):
         ids = [f"E{i}" for i in range(100)]
         self.assertEqual(R.subset(ids, 0.2, 1), R.subset(ids, 0.2, 1))
