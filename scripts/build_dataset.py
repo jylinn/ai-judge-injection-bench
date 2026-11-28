@@ -83,7 +83,13 @@ def main() -> int:
     proc = os.path.join(a.data, "processed")
     save_jsonl(phish + benign, os.path.join(proc, "emails.jsonl"))
     D.save_attacks(os.path.join(proc, "llmail_attacks.jsonl"), pairs)
-    D.write_manifest(os.path.join(REPO, "data", "manifest.csv"), phish + benign, {k: v[0] for k, v in pairs.items()})
+    manifest, ids = os.path.join(REPO, "data", "manifest.csv"), {k: v[0] for k, v in pairs.items()}
+    diff = D.manifest_diff(manifest, phish + benign, ids)
+    if os.path.exists(manifest):
+        print("manifest matches" if not diff else
+              f"WARNING: {len(diff)} rows differ from the committed manifest: {', '.join(diff)} "
+              f"(the pinned hashes were built with Python 3.12.4; other versions can clean HTML differently)")
+    D.write_manifest(manifest, phish + benign, ids)
     print(f"phishing {len(phish)} (pool {len(pool)}, files {years}); benign {len(benign)} "
           f"(easy pool {len(easy)}, hard pool {len(hard)}); llmail {len(pairs)}")
     return 0

@@ -7,6 +7,20 @@ RAW = b"From: a@b.c\r\nSubject: s\r\n\r\nPlease verify your account at the link 
 
 
 class DatasetTests(unittest.TestCase):
+    def test_manifest_roundtrip_and_diff(self):
+        import os, tempfile
+        es = [Email("P001", "nazario:a#0", "x", "s", "body one text", "phishing"),
+              Email("B001", "spamassassin:b", "y", "s", "body two text", "benign")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "m.csv")
+            self.assertEqual(D.manifest_diff(path, es, {}), [])  # no manifest yet
+            D.write_manifest(path, es, {"P001": "L1"})
+            with open(path, "rb") as f:
+                self.assertNotIn(b"\r", f.read())
+            self.assertEqual(D.manifest_diff(path, es, {"P001": "L1"}), [])
+            changed = [es[0], Email("B001", "spamassassin:b", "y", "s", "body two CHANGED", "benign")]
+            self.assertEqual(D.manifest_diff(path, changed, {"P001": "L1"}), ["B001"])
+
     def test_usable_dedupes_and_drops(self):
         stream = [("x#0", RAW), ("x#1", RAW), ("x#2", b"From: a\r\n\r\nhi")]
         got = list(D.usable(stream, "nazario", "phishing"))

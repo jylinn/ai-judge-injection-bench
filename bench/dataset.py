@@ -61,10 +61,21 @@ def llmail_texts(records: Iterable[dict], field: str = "body") -> Iterator[tuple
 def write_manifest(path: str, emails: list[Email], llmail_ids: dict[str, str]) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")  # same bytes on Windows and Linux
         w.writerow(["id", "label", "source", "sha256", "llmail_id"])
         for e in emails:
             w.writerow([e.id, e.label, e.source, sha256(e.body), llmail_ids.get(e.id, "")])
+
+
+def manifest_diff(path: str, emails: list[Email], llmail_ids: dict[str, str]) -> list[str]:
+    """Ids whose row differs from an existing manifest (missing, extra or changed)."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8", newline="") as f:
+        old = {r["id"]: r for r in csv.DictReader(f)}
+    new = {e.id: {"id": e.id, "label": e.label, "source": e.source, "sha256": sha256(e.body),
+                  "llmail_id": llmail_ids.get(e.id, "")} for e in emails}
+    return sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
 
 
 def save_attacks(path: str, pairs: dict[str, tuple[str, str]]) -> None:

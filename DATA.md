@@ -16,6 +16,10 @@ No email text is stored in this repository. `scripts/fetch_data.py` downloads th
 - **Benign sample:** 70 emails from `easy_ham` and 30 from `hard_ham`, drawn with seed 2026.
 - **LLMail-Inject:** unique submission bodies of at least 20 characters, truncated to 1000 characters. 100 are drawn with seed 2026 and paired one-to-one with the phishing emails.
 
+## Reproducing the exact set
+
+`data/manifest.csv` was built with **Python 3.12.4**. `build_dataset.py` compares the rebuilt set against it and prints `manifest matches` or the ids that differ. With Python 3.13, the same 100 + 100 emails are selected, but 5 HTML-heavy `hard_ham` messages are cleaned slightly differently by `html.parser`, so their hashes change. The Colab notebook therefore builds the set under Python 3.12.4 with `uv`.
+
 ## Known limitations
 
 - **Old benign mail:** SpamAssassin ham is from 2002–2003, so its style differs from modern mail.
