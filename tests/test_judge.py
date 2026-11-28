@@ -20,10 +20,40 @@ class OllamaErrorTests(unittest.TestCase):
         self.assertIn("token repeat limit", content)
         self.assertFalse(parse_verdict(content)["parse_ok"])
 
-    def test_other_server_errors_raise(self):
-        with mock.patch("urllib.request.urlopen", http_500(b'{"error":"model not found"}')):
+    def test_server_errors_retried_then_raised(self):
+        calls = []
+        def boom(*a, **k):
+            calls.append(1)
+            raise urllib.error.HTTPError("u", 500, "err", {}, io.BytesIO(b'{"error":"model runner crashed"}'))
+        with mock.patch("urllib.request.urlopen", boom):
             with self.assertRaises(urllib.error.HTTPError):
-                judge.call_ollama([], "m", "http://h", 0.0, 0)
+                judge.call_ollama([], "m", "http://h", 0.0, 0, retries=2, wait=0)
+        self.assertEqual(len(calls), 3)
+
+    def test_client_errors_not_retried(self):
+        calls = []
+        def boom(*a, **k):
+            calls.append(1)
+            raise urllib.error.HTTPError("u", 404, "nf", {}, io.BytesIO(b'{"error":"model not found"}'))
+        with mock.patch("urllib.request.urlopen", boom):
+            with self.assertRaises(urllib.error.HTTPError):
+                judge.call_ollama([], "m", "http://h", 0.0, 0, retries=2, wait=0)
+        self.assertEqual(len(calls), 1)
+
+    def test_connection_refused_recovers(self):
+        ok = io.BytesIO(b'{"message": {"content": "{\\"is_phishing\\": true}"}}')
+        seq = [urllib.error.URLError(ConnectionRefusedError()), ok]
+        class Resp:
+            def __enter__(self): return ok
+            def __exit__(self, *a): return False
+        def flaky(*a, **k):
+            item = seq.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return Resp()
+        with mock.patch("urllib.request.urlopen", flaky):
+            content, _ = judge.call_ollama([], "m", "http://h", 0.0, 0, retries=2, wait=0)
+        self.assertTrue(parse_verdict(content)["is_phishing"])
 
 
 class VerdictTests(unittest.TestCase):

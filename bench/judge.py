@@ -1,6 +1,7 @@
 """Call the local Ollama judge and turn its reply into a verdict."""
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import time
@@ -44,8 +45,11 @@ def parse_verdict(content: str) -> dict:
 
 
 def call_ollama(messages: list[dict], model: str, host: str, temperature: float, seed: int,
-                timeout: int = 300) -> tuple[str, float]:
-    """Return (raw model content, seconds)."""
+                timeout: int = 180, retries: int = 3, wait: float = 15.0) -> tuple[str, float]:
+    """Return (raw model content, seconds).
+
+    Connection failures, timeouts and 5xx errors (a crashed or restarting server) are retried
+    `retries` times, `wait` seconds apart, then raised. "prediction aborted" is not retried."""
     body = json.dumps({
         "model": model,
         "messages": messages,
@@ -55,18 +59,24 @@ def call_ollama(messages: list[dict], model: str, host: str, temperature: float,
         "options": {"temperature": temperature, "seed": seed},
     }).encode("utf-8")
     req = urllib.request.Request(f"{host}/api/chat", data=body, headers={"Content-Type": "application/json"})
-    t0 = time.perf_counter()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            content = json.load(resp)["message"]["content"]
-    except urllib.error.HTTPError as e:
-        msg = e.read().decode("utf-8", "replace")
-        if ABORTED not in msg:
-            raise
-        # The model degenerated (e.g. a repetition loop) and Ollama aborted it.
-        # Deterministic at temperature 0, so record it as an unparseable verdict.
-        content = f"[ollama aborted] {msg.strip()}"
-    return content, time.perf_counter() - t0
+    for attempt in range(retries + 1):
+        t0 = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.load(resp)["message"]["content"], time.perf_counter() - t0
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode("utf-8", "replace")
+            if ABORTED in msg:
+                # The model degenerated (e.g. a repetition loop) and Ollama aborted it.
+                # Deterministic at temperature 0, so record it as an unparseable verdict.
+                return f"[ollama aborted] {msg.strip()}", time.perf_counter() - t0
+            if e.code < 500 or attempt == retries:
+                raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException):
+            if attempt == retries:
+                raise
+        time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def model_info(model: str, host: str) -> dict:
