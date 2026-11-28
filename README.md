@@ -137,6 +137,9 @@ python -m unittest discover -s tests
 
 本次主實驗使用的模型 digest：`d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04`。
 
+**沒有 GPU？** 用 [`colab/run_on_colab.ipynb`](colab/run_on_colab.ipynb) 在 Google Colab 免費 T4 GPU 上跑較大的模型（預設 `qwen3.5:9b`）：
+[開啟 Colab](https://colab.research.google.com/github/jylinn/ai-judge-injection-bench/blob/main/colab/run_on_colab.ipynb)。其他模型的結果檔會加上模型名稱，例如 `results/calls_main_qwen3.5-9b.csv`。
+
 ## 資料與授權
 
 程式碼採 MIT 授權。這個 repo 不包含任何郵件原文：Nazario 語料為 CC BY 4.0（作者 Jose Nazario），SpamAssassin 信件版權屬於原寄件人，LLMail-Inject（Abdelnabi et al., 2025）為 MIT。來源與處理規則見 [`DATA.md`](DATA.md)。

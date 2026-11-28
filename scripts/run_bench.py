@@ -3,11 +3,13 @@
   python scripts/run_bench.py                 main run: temperature 0, seed 0, every job
   python scripts/run_bench.py --limit 20      timing probe: first 20 jobs only
   python scripts/run_bench.py --variance      temperature 0.7, seeds 1-3, on 20% of the emails
+  python scripts/run_bench.py --model qwen3.5:9b   another model; outputs get a suffix (main_qwen3.5-9b)
 """
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 
@@ -19,13 +21,21 @@ from bench.emails import load_jsonl  # noqa: E402
 from bench.judge import call_ollama, model_info  # noqa: E402
 from bench.prompts import DEFENSES  # noqa: E402
 
+DEFAULT_MODEL = "qwen3.5:4b"
+
+
+def run_name(variance: bool, model: str) -> str:
+    """main / variance for the default model, else suffixed with the model tag."""
+    name = "variance" if variance else "main"
+    return name if model == DEFAULT_MODEL else f"{name}_{re.sub(r'[^A-Za-z0-9.]+', '-', model)}"
+
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=os.path.join(REPO, "..", "資料"))
-    ap.add_argument("--model", default="qwen3.5:4b")
+    ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--host", default="http://127.0.0.1:11434")
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=0)
@@ -36,7 +46,7 @@ def main() -> int:
 
     emails = load_jsonl(os.path.join(a.data, "processed", "emails.jsonl"))
     attacks = load_attacks(os.path.join(a.data, "processed", "llmail_attacks.jsonl"))
-    name = "variance" if a.variance else "main"
+    name = run_name(a.variance, a.model)
     if a.variance:
         keep = set(R.subset([e.id for e in emails if e.label == "phishing"], 0.2, 1) +
                    R.subset([e.id for e in emails if e.label == "benign"], 0.2, 1))
